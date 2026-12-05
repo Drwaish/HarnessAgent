@@ -1,0 +1,3 @@
+openai
+python-dotenv
+PyYAML==6.0.4
