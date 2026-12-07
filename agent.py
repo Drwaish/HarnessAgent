@@ -2,6 +2,8 @@ import json
 
 from llm import  SYSTEM_PROMPT, call_llm
 from tools import TOOLS, TOOLS_SCHEMAS
+from context import reminder
+
 user_input = input("Enter your query: ")
 
 messages = [
@@ -11,7 +13,7 @@ messages = [
 
 while True:
 
-    message, usage = call_llm(messages)
+    message, usage = call_llm(messages+[reminder()])
 
     messages.append(message.model_dump(exclude_none=True))
 
