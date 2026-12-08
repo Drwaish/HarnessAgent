@@ -1,35 +1,70 @@
-"""The plan. Lives Here, not in the transcript, and is re-injected every turn. This is the agent's memory of what it is trying to do."""
+"""The plan. Lives here, not in the transcript, and is re-injected every turn."""
 
-MARKS = {"pending": "⏳", "done": "✅", "failed": "❌", "in_progress": "🔄"}
+MARKS = {"pending": "[ ]", "in_progress": "[~]", "done": "[x]"}
 
-TODOS = []
+TODOS = []  # [{"content": ..., "activeForm": ..., "status": ...}]
 
-def write_todos(todos):
+
+def write_todos(todos: list[dict]) -> str:
     """Replace the whole list. Exactly one task may be in_progress."""
+    print("write_todos called with:", eval(todos))
+    if not isinstance(todos, list):
+        todos = eval(todos)  # sometimes the LLM sends a string instead of a list
+        
     active = [t for t in todos if t["status"] == "in_progress"]
     if len(active) > 1:
-        raise ValueError("Only one task can be in progress at a time.")
-    global TODOS
-    TODOS = todos
-    return todos_prompt()
+        return f"Error: {len(active)} tasks are in_progress. Only one may be."
+
+    TODOS[:] = todos
+    return todos_prompt() or "Todo list cleared."
+
 
 def todos_prompt():
-    """Return a string representation of the todos."""
-    if not TODOS:
-        return "No tasks."
-    lines = []
-    for i, todo in enumerate(TODOS):
-        mark = MARKS.get(todo["status"], "")
-        lines.append(f"{i+1}. {mark} {todo['task']}")
-    return "\n".join(lines)
+    return "\n".join(f"{MARKS[t['status']]} {t['content']}" for t in TODOS if t["content"] )
+
 
 def active_form():
-    """Return the active task in a form suitable for the LLM to edit."""
-    active = [t for t in TODOS if t["status"] == "in_progress"]
-    if not active:
-        return None
-    task = active[0]
-    return {
-        "task": task["task"],
-        "status": task["status"]
-    }
+    """What the agent is doing right now, for the spinner."""
+    for todo in TODOS:
+        if todo["status"] == "in_progress":
+            return todo["activeForm"]
+    return "thinking"
+
+
+TODO_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "write_todos",
+        "description": (
+            "Record the plan for a multi-step task. Send the whole list every "
+            "time. Keep exactly one task in_progress and update it as you go."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "todos": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "content": {
+                                "type": "string",
+                                "description": "The task, imperative: 'Fix the parser'",
+                            },
+                            "activeForm": {
+                                "type": "string",
+                                "description": "Present continuous: 'Fixing the parser'",
+                            },
+                            "status": {
+                                "type": "string",
+                                "enum": ["pending", "in_progress", "done"],
+                            },
+                        },
+                        "required": ["content", "activeForm", "status"],
+                    },
+                }
+            },
+            "required": ["todos"],
+        },
+    },
+}

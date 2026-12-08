@@ -24,14 +24,17 @@ while True:
         break
     if message.tool_calls:
         for tool_call in message.tool_calls:
-            tool_args = json.loads(tool_call.function.arguments)
-            result = TOOLS[tool_call.function.name](**tool_args)
-            print(f"Tool '{tool_call.function.name}' executed with result: {result}\n")
-
-            messages.append({
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": result
-            })
+            try:
+                tool_args = json.loads(tool_call.function.arguments)
+                result = TOOLS[tool_call.function.name](**tool_args)
+                print(f"Tool '{tool_call.function.name}' executed with result: {result}\n")
+           
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": result
+                })
+            except Exception as e:
+                print(f"Error occurred while executing tool '{tool_call.function.name}': {e}\n")
 
     print("Usage:", usage, "\n")

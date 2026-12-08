@@ -1,1 +1,0 @@
-"""Compact when the context is too long. This is a placeholder for the compaction logic."""

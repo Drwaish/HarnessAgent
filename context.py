@@ -1,65 +1,77 @@
-import os
+"""Late injection: a small block appended just before we send.
+
+It goes at the END of the message list so the stable prefix in front of it
+stays cached.
+"""
+
+import hashlib
 import subprocess
 from datetime import datetime
 
 from todos import todos_prompt
+from pathlib import Path
+
+LABELS = {"M": "modified", "D": "deleted", "A": "added", "??": "new"}
 
 
-SEEN = {}
+def git(command):
+    result = subprocess.run(
+        f"git {command}", shell=True, capture_output=True, text=True
+    )
+    return result.stdout
 
-def git_branch() -> str:
-    """Get the current git branch."""
-    try:
-        result = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, check=True)
-        return result.stdout.strip()
-    except subprocess.CalledProcessError as e:
-        return e.stderr.decode('utf-8')
 
-def note_read(path):
-    SEEN[path] = os.path.getmtime(path)
+def file_hash(path):
+    file = Path(path)
+    return hashlib.md5(file.read_bytes()).hexdigest() if file.is_file() else None
 
-def stale_files():
-    """Return a list of files that have changed since they were last read."""
-    stale = []
-    for path, last_mtime in SEEN.items():
-        if os.path.exists(path):
-            current_mtime = os.path.getmtime(path)
-            if current_mtime > last_mtime:
-                stale.append(path)
-    return stale
+
+def git_state():
+    """path -> (status, content hash) for every file git sees as changed."""
+    state = {}
+    for line in git("status --porcelain").splitlines():
+        path = line[3:]
+        state[path] = (line[:2].strip(), file_hash(path))
+    return state
+
+
+LAST_STATE = git_state()
+
+
+def file_changes():
+    """Files whose status or contents moved since the previous turn."""
+    global LAST_STATE
+    now = git_state()
+    changed = {p: v[0] for p, v in now.items() if LAST_STATE.get(p) != v}
+    LAST_STATE = now
+    return changed
+
+
+def changes_note():
+    changed = file_changes()
+    if not changed:
+        return ""
+    lines = [f"{LABELS.get(code, code)}: {path}" for path, code in changed.items()]
+    return (
+        "\n<system-reminder>\n"
+        "These files changed since your last turn. Read them again before "
+        "editing:\n" + "\n".join(lines) + "\n</system-reminder>"
+    )
+
+
+def todos_note():
+    plan = todos_prompt()
+    return f"\n<todos>\n{plan}\n</todos>" if plan else ""
 
 
 def reminder():
-    """The block we append to the message on every turn"""
+    """The block we append to the messages on every turn."""
     return {
-        "role":"user",
+        "role": "user",
         "content": (
             "<env>\n"
-            f"time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-            f"git_branch: {git_branch()}\n"
-            "</env>\n" +todo_note()
-        )
+            f"time: {datetime.now():%Y-%m-%d %H:%M}\n"
+            f"git branch: {git('branch --show-current').strip() or '(detached)'}\n"
+            "</env>" + todos_note() + changes_note()
+        ),
     }
-
-def stale_note():
-    """Warn about the files that changes on disk since the agent read them"""
-    stale = stale_files()
-    if stale:
-        return (
-            "\n<system-reminder>\n"
-            f"The following files have changed on disk since they were last read:\n"
-            f"{', '.join(stale)}\n"
-            "</system-reminder>\n"
-        )
-    return ""
-
-def todo_note():
-    plan = todos_prompt()
-    if plan:
-        return (
-            "\n<todos>\n"
-            f"The current plan is:\n"
-            f"{plan}\n"
-            "</todos>\n"
-        )
-    return ""

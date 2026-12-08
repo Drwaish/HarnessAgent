@@ -1,7 +1,12 @@
+import json
 import subprocess
-from skills import read_skill
-from context import note_read, stale_files
 
+import history
+import sandbox
+from permissions import check
+from subagents import TASK_SCHEMA, task
+from skills import read_skill
+from todos import TODO_SCHEMA, write_todos
 def read_file(path: str) -> str:
     """Read the contents of a file."""
     try:
@@ -154,5 +159,6 @@ TOOLS = {
     "bash": bash,
     "read_skill": read_skill,
     "write_file": write_file,
-    "str_replace": str_replace
+    "str_replace": str_replace,
+    "write_todos": write_todos,
 }
